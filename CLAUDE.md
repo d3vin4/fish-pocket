@@ -8,6 +8,19 @@
 - 图都不手改 SVG：总图改 `docs/assets/architecture.mjs`，子图改 `docs/assets/architecture/details.mjs`（框的位置、文字、连线都在里面），跑 `node docs/assets/architecture.mjs` 重新生成（每张一个白底 SVG，不做深色版），自己看一眼渲染结果（文字有没有出框、线有没有交叉）再提交。
 - 新的 Agent 可用命令或本机工具，按那份文档「内嵌 CLI 和本机桥」一节判断归在哪：命令自己跑完的是内嵌运行时，入口是命令或工具、实现落到 iOS 框架或 App 的是本机桥，两种都在底层。
 
+## 大陆版和国际版
+
+App 分两个版本，是 App Store 上的两个 App，Bundle ID 不同，代码和仓库是同一套。`app/project.yml` 把 App、灵动岛、分享扩展、手表四个 target 写成模板（`targetTemplates`），每个版本各生成一组，两组只差几个构建变量：`DSH_EDITION`（`cn` 或 `global`）、`DSH_BUNDLE_ID`（扩展、手表的 Bundle ID 都在它后面加后缀）、`DSH_APP_GROUP`、`DSH_URL_SCHEME`、`DSH_LEGACY_URL_SCHEME`。
+
+- **大陆版**：`com.wsw.dsh-ios`（ICP 备案在它上面），target 是 `DshIOS`、`DshLiveActivity`、`DshShare`、`DshWatch`，用工程级的设置，scheme `DshIOS`。
+- **国际版**（「Fish Pocket Global」）：`com.wsw.fishpocket.global`，target 是同名加 `Global` 的一组，套设置组 `GlobalEdition`，scheme `DshIOSGlobal`。有自己的 App Group 和链接前缀 `fishpocketglobal`，不注册旧的 `dsh`（老用户的图标和快捷指令指向大陆版）。两个版本能装在同一台手机上，数据互不相通。
+- **为什么是两组 target，不是一个 target 两套配置**：Xcode Cloud 按 App target 认 App，一个 target 只对应一个 App Store App，建工作流时只看 Release 配置的 Bundle ID。Xcode Cloud 上每个版本一条工作流，各选自己的 scheme。
+- **改 target 的东西改模板**（源码目录、依赖、Info.plist、权限），两个版本一起变；只给一个版本的值，大陆版放工程级 `settings`，国际版放 `GlobalEdition`。`DshRoot`、`DshAec3` 两个版本共用一份。动了模板或工程级设置后，对比一下大陆版四个 target 改前改后的 `xcodebuild -showBuildSettings`，确认大陆版没被带着变。
+
+- **大陆版只能用中国大陆的服务，地址只能是官方的。**模型：DeepSeek 账号、DeepSeek API（地址固定官方）、Fish Pocket、「其他模型服务」里中国大陆的几家（pi-ai 目录里接入点在大陆的，名单在 `engine/runtime/edition.mjs` 的 `MAINLAND_PI_AI_PROVIDERS`，`Core/Edition.swift` 里有同一份，`test/edition.test.mjs` 查两边一致、查这几家还在目录里且地址还在大陆）。生图：即梦 Seedream、通义 DashScope、智谱和 Fish Pocket 账号。用户自己的火山 Key（语音、Seedream）是国内服务，允许。插件市场、远程控制不在这条规则里。
+- **限制在引擎里，界面只是不显示。**网页版、Agent、「全部设置」都绕得过原生界面，所以引擎插件 `ios-edition` 拦住添加境外服务商、改地址的设置写入，以及点名境外服务商的生图调用；启动前 `runtime/edition-migrate.mjs` 把存着的不合规设置清掉（原文件备份成 `cordis.patch.yml.bak-edition-<时间>`，Key 不动），`main.mjs` 去掉 `DEEPSEEK_BASE_URL`。没传 `DSH_EDITION` 的一律按大陆版。
+- **以后新加任何能让用户填地址、选服务商或填 Key 的入口**（新的模型、生图、语音服务，插件升级带来的新服务商），先判断大陆版能不能用：境外的或任意地址的，在 `edition.mjs` 的规则里拦住，界面上按 `Edition.isMainland` 不显示。升级 pi-ai 或 dsh-image-gen 后看一眼它们新增的服务商。
+
 ## 「新功能」弹窗：每次发版怎么更新内容
 
 用户升级后第一次打开 App，会弹出一个「新功能」页面；设置 → 关于 → 新功能 也能再看。内容全部写在 `app/DshIOS/Core/WhatsNew.swift` 的 `releases` 里，弹出逻辑不用改。

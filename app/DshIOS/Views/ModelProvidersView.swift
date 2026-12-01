@@ -82,6 +82,8 @@ final class ModelProvidersModel {
             // Fish Pocket credits have their own page (sign-in, not a key to edit here).
             var entries = directory.array
                 .filter { $0["provider"].string != FishPocketAPI.provider }
+                // The mainland edition offers only providers in mainland China (Core/Edition.swift).
+                .filter { Edition.offers(provider: $0["provider"].string ?? "", settingsNs: $0["settingsNs"].string ?? "") }
                 .map { $0.setting(["active"], .bool(active.contains($0["provider"].string ?? ""))) }
             for provider in registered.array where !declared.contains(provider["id"].string ?? "") && provider["id"].string != FishPocketAPI.provider {
                 entries.append(["provider": provider["id"], "displayName": provider["name"], "settingsNs": "", "settingsPath": [], "active": true])
@@ -673,7 +675,10 @@ private struct ProviderEditor: View {
                 if ownsIdentity {
                     DraftTextField(title: "显示名称", placeholder: row.provider, text: textBinding("displayName")).disabled(disabled)
                 }
-                DraftTextField(title: "API 地址", placeholder: baseURLPlaceholder, text: textBinding("baseURL"), keyboard: .URL).disabled(disabled)
+                // The mainland edition keeps every provider at its official address (Core/Edition.swift).
+                if !Edition.isMainland {
+                    DraftTextField(title: "API 地址", placeholder: baseURLPlaceholder, text: textBinding("baseURL"), keyboard: .URL).disabled(disabled)
+                }
                 if ownsIdentity {
                     let current = api
                     Picker("API 协议", selection: Binding(get: { current ?? "" }, set: { setField("api", $0) })) {
@@ -683,7 +688,7 @@ private struct ProviderEditor: View {
                     .disabled(disabled)
                 }
             } footer: {
-                if layout == .deepseek { Text("需兼容 Anthropic Messages 协议。") }
+                if layout == .deepseek, !Edition.isMainland { Text("需兼容 Anthropic Messages 协议。") }
             }
             .groupedRow()
             retrySection
@@ -1689,7 +1694,8 @@ private struct AddProviderSheet: View {
                     }
                     .groupedRow()
                 }
-                if let piAi {
+                // The mainland edition takes no address the user types (Core/Edition.swift).
+                if let piAi, !Edition.isMainland {
                     Section {
                         NavigationLink("自定义 API") {
                             CustomProviderForm(model: model, namespace: piAi, protocols: protocols, reasoningLevels: app.settings.graph("llm-pi-ai").map(reasoningLevelChoices) ?? [], onAdded: { dismiss() })

@@ -51,6 +51,9 @@ const env = {
   // purging a node_modules it wants to rebuild.
   pnpm_config_confirm_modules_purge: process.env.pnpm_config_confirm_modules_purge ?? 'false',
 };
+// The mainland edition reaches DeepSeek's API only at its official address
+// (runtime/edition.mjs); dsh-llm-deepseek would otherwise take another from here.
+if (env.DSH_EDITION !== 'global') delete env.DEEPSEEK_BASE_URL;
 // iOS sets this to the real container, and nothing in the engine needs it.
 delete env.CFFIXED_USER_HOME;
 // Workers cannot chdir; the engine inherits the process working directory.

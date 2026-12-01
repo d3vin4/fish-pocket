@@ -132,3 +132,9 @@
     # own providers and refuse every edit to them (plugins/fish-pocket).
     - id: fish-pocket
       name: ./plugins/fish-pocket/index.mjs
+    # The mainland China edition's limits on API routes (plugins/ios-edition,
+    # runtime/edition.mjs): refuses settings writes that add a provider outside
+    # mainland China or change an address, and image calls naming one. Registers
+    # nothing in the global edition (DSH_EDITION=global).
+    - id: ios-edition
+      name: ./plugins/ios-edition/index.mjs

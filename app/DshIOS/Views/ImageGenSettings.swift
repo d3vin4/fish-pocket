@@ -64,7 +64,7 @@ struct ImageGenSettingsPage: View {
         Section {
             Picker("默认使用", selection: Binding(get: { choice }, set: { pick($0) })) {
                 if FishPocketImageGen.available { Text("Fish Pocket 账号（Seedream）").tag(Choice.fishPocket) }
-                ForEach(ImageGenProvider.allCases) { Text($0.title).tag(Choice.provider($0)) }
+                ForEach(ImageGenProvider.offered(ImageGenProvider.allCases)) { Text($0.title).tag(Choice.provider($0)) }
             }
             .pickerStyle(.navigationLink)
             .disabled(!writable)
@@ -86,19 +86,21 @@ struct ImageGenSettingsPage: View {
             .groupedRow()
         }
 
-        Section {
-            ForEach(ImageGenProvider.subscriptions) { item in
-                NavigationLink { ImageGenSubscriptionPage(provider: item) } label: {
-                    LabeledContent(item.listTitle) { Text(account(item)) }
+        if !ImageGenProvider.offered(ImageGenProvider.subscriptions).isEmpty {
+            Section {
+                ForEach(ImageGenProvider.offered(ImageGenProvider.subscriptions)) { item in
+                    NavigationLink { ImageGenSubscriptionPage(provider: item) } label: {
+                        LabeledContent(item.listTitle) { Text(account(item)) }
+                    }
                 }
+            } header: {
+                Text("订阅账号 · 不用 API Key")
             }
-        } header: {
-            Text("订阅账号 · 不用 API Key")
+            .groupedRow()
         }
-        .groupedRow()
 
         Section {
-            ForEach(ImageGenProvider.keyed) { item in
+            ForEach(ImageGenProvider.offered(ImageGenProvider.keyed)) { item in
                 NavigationLink {
                     ImageGenProviderPage(provider: item, channel: item == .openaiCompat ? channels.first : nil)
                 } label: {
@@ -110,16 +112,18 @@ struct ImageGenSettingsPage: View {
         }
         .groupedRow()
 
-        Section {
-            NavigationLink { ImageGenComfyPage() } label: {
-                LabeledContent(ImageGenProvider.comfyui.listTitle) {
-                    if !ImageGenWorkflow.all(value).isEmpty { ConfiguredMark() }
+        if !ImageGenProvider.offered([.comfyui]).isEmpty {
+            Section {
+                NavigationLink { ImageGenComfyPage() } label: {
+                    LabeledContent(ImageGenProvider.comfyui.listTitle) {
+                        if !ImageGenWorkflow.all(value).isEmpty { ConfiguredMark() }
+                    }
                 }
+            } header: {
+                Text("本地")
             }
-        } header: {
-            Text("本地")
+            .groupedRow()
         }
-        .groupedRow()
 
         Section {
             NavigationLink("更多设置") { ImageGenMoreSettingsPage() }
@@ -629,7 +633,8 @@ final class ImageGenDraft {
                 ops.append(.set(["openaiCompatChannels"], .array(added.map(\.stored))))
             } else {
                 if let field = provider.modelField { ops.append(.set([field], .string(compat ? model.trimmed : model))) }
-                if let field = provider.urlField { ops.append(.set([field], .string(baseURL))) }
+                // The mainland edition has no address field: the plugin's default stands.
+                if !Edition.isMainland, let field = provider.urlField { ops.append(.set([field], .string(baseURL))) }
                 switch provider {
                 case .google: ops.append(.set(["googleNative"], .bool(googleNative)))
                 case .openai: ops.append(.set(["openaiSizes"], sizes))
@@ -794,8 +799,11 @@ struct ImageGenProviderPage: View {
                             .autocorrectionDisabled()
                     }
                 }
-                LabeledContent("接口地址") {
-                    TrailingField(placeholder: draft.compat ? "https://…/v1" : "https://", text: $draft.baseURL, keyboard: .URL)
+                // The mainland edition keeps every provider at its official address (Core/Edition.swift).
+                if !Edition.isMainland {
+                    LabeledContent("接口地址") {
+                        TrailingField(placeholder: draft.compat ? "https://…/v1" : "https://", text: $draft.baseURL, keyboard: .URL)
+                    }
                 }
                 LabeledContent("模型") {
                     HStack(spacing: 10) {
@@ -818,7 +826,7 @@ struct ImageGenProviderPage: View {
                     Text("Key 只保存在这台设备上，页面不会读回明文。")
                     HStack(spacing: 16) {
                         if let url = draft.provider.consoleURL { Link("去官方获取 Key", destination: url) }
-                        if !draft.compat, let fallback = ImageGenDraft.defaultValue(draft.provider.urlField, in: mirror), draft.baseURL != fallback {
+                        if !Edition.isMainland, !draft.compat, let fallback = ImageGenDraft.defaultValue(draft.provider.urlField, in: mirror), draft.baseURL != fallback {
                             Button("恢复默认接口地址") { draft.baseURL = fallback }
                         }
                     }

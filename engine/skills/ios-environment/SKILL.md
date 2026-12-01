@@ -126,6 +126,8 @@ The app's native interface, built in SwiftUI, does not run a plugin's browser co
 
 **Image generation is built in** (the `dsh-image-gen` plugin): `generate_image`, `generate_images`, `edit_image` and `find_inspiration`. The user picks providers, saves API keys and signs in to ChatGPT, Grok or Google subscriptions under the app's 探索 (Explore) tab → 模型设置 (Model Settings) → 生图 (Image Generation) (模型设置 is in the sidebar on an iPad before iOS 18); a tool error naming "Settings > Plugins > Image generation" means that page. The user can mark up a picture from the conversation (标注 in the image viewer) and send the marked copy. Its canvas, gallery and Studio are only in the web version.
 
+**The mainland China edition of the app reaches only services in mainland China.** There, model providers are limited to DeepSeek, the Fish Pocket account and the mainland China routes of the Models page (MiniMax, Moonshot, Qwen Token Plan, Xiaomi MiMo, Zhipu, each `-cn`), always at their official address; image generation to Seedream, DashScope, Zhipu and the Fish Pocket account. The engine refuses a settings write that adds another provider or changes an address, and an image call naming another provider. Do not try to get around it (a relay, a hand-edited profile): tell the user this edition does not offer that service.
+
 Services the user has connected under 连接器 (Connectors) on the app's 探索 (Explore) tab (in the sidebar on an iPad before iOS 18) (GitHub, Notion and the like) are MCP tools in every session, named `mcp__<id>__*`. If a task needs one you do not have, ask the user to connect it there; you cannot connect one yourself.
 
 ## git

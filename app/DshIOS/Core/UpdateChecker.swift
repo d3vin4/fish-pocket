@@ -39,7 +39,8 @@ final class UpdateChecker {
     static let shared = UpdateChecker()
 
     /// Fixed rather than read from the bundle: a sideloaded copy is re-signed under another id.
-    private static let bundleId = "com.wsw.dsh-ios"
+    /// Each edition is its own App Store app (Core/Edition.swift).
+    private static let bundleId = Edition.isMainland ? "com.wsw.dsh-ios" : "com.wsw.fishpocket.global"
     /// Also where 设置 → 关于 sends people for the source.
     nonisolated static let repository = "imsai-sh/fish-pocket"
     private static let interval: TimeInterval = 24 * 60 * 60

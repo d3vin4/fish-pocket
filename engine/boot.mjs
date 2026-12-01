@@ -83,6 +83,19 @@ try {
   console.error('[dsh-ios] old DSH packages not checked', error);
 }
 
+// The mainland edition's limits on API routes, applied to the stored settings
+// before anything loads them (runtime/edition-migrate.mjs). Every launch.
+try {
+  const { enforceEdition } = await import('./runtime/edition-migrate.mjs');
+  const changed = await enforceEdition({
+    home: process.env.DSH_HOME,
+    installAnchor: path.join(here, 'node_modules/@deepseek-ai/dsh/package.json'),
+  });
+  if (changed.length > 0) console.log(`[dsh-ios] settings outside this edition's routes left out: ${changed.join(', ')}`);
+} catch (error) {
+  console.error('[dsh-ios] edition limits not applied to stored settings', error);
+}
+
 // Full access for new sessions, as a default the user can change (runtime/permission-default.mjs).
 // Once per install; a failure only leaves the stock default.
 // Imported here, after the redirects above, like the engine itself.
