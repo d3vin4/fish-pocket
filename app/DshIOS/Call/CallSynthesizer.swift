@@ -207,19 +207,19 @@ final class CallSynthesizer: @unchecked Sendable {
     private func connect() async throws {
         if lock.withLock({ socket != nil }) { return }
         let session = URLSession(configuration: .ephemeral)
-        let socket = session.webSocketTask(with: credential.request(.synthesis))
-        socket.maximumMessageSize = 8 << 20
+        let task = session.webSocketTask(with: credential.request(.synthesis))
+        task.maximumMessageSize = 8 << 20
         lock.withLock {
-            self.socket = socket
+            self.socket = task
             urlSession = session
         }
-        socket.resume()
-        receiver = Task.detached(priority: .userInitiated) { [weak self] in await self?.receive(socket) }
+        task.resume()
+        receiver = Task.detached(priority: .userInitiated) { [weak self] in await self?.receive(task) }
         do {
             try await send(event: 1, session: nil, payload: [:])
             _ = try await wait(for: "50", seconds: 8)
         } catch {
-            throw credential.refusal(socket.response, .synthesis) ?? error
+            throw credential.refusal(task.response, .synthesis) ?? error
         }
     }
 

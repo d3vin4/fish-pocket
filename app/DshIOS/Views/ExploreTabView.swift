@@ -8,7 +8,7 @@ import WatchConnectivity
 /// these are rows of the sidebar, Apple Watch, sharing and those links stay in 设置, and Mini
 /// Apps, 模型设置 and 设置 are sheets.
 struct ExploreTabView: View {
-    enum Route: Hashable { case modelSettings, deskPet, miniApps, plugins, connectors, phoneControl, remote, watch, shortcuts, share, settings }
+    enum Route: Hashable { case modelSettings, deskPet, miniApps, plugins, wq, connectors, phoneControl, remote, watch, shortcuts, share, settings }
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
@@ -47,6 +47,7 @@ struct ExploreTabView: View {
                 }
                 Section {
                     row(.plugins, Text("插件"), .plugins, "安装和管理插件")
+                    row(.wq, Text(verbatim: "WQ"), .plugins, "WQ-Coucou 核心：对话、服务商、MCP、PoC 与审计")
                     row(.connectors, Text("连接器"), .connectors, "GitHub、Notion 等服务和本机能力", status: connectorStatus)
                     row(.phoneControl, Text("操控手机"), .phoneControl, "让智能体点按其他 App", status: phoneControl.state == .running ? String(localized: "运行中") : nil,
                         live: phoneControl.state == .running)
@@ -108,6 +109,7 @@ struct ExploreTabView: View {
                 case .deskPet: DeskPetSettingsPage(onRevise: onReviseDeskPet).settingsStyle()
                 case .miniApps: MiniAppsPage()
                 case .plugins: PluginStoreView()
+                case .wq: WQChatHomeView().navigationTitle("WQ").navigationBarTitleDisplayMode(.inline)
                 case .connectors: BotConnectorsPage().settingsStyle()
                 case .phoneControl: PhoneControlView().environment(\.systemLists, true)
                 case .remote: RemoteControlPage().environment(\.systemLists, true)
