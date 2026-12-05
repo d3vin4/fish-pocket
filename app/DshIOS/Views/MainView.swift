@@ -10,7 +10,7 @@ import SwiftUI
 /// narrow a drawer that slides in from the left.
 struct MainView: View {
     /// The phone's tabs.
-    enum HomeTab: Hashable { case sessions, bot, todo, explore }
+    enum HomeTab: Hashable { case sessions, bot, todo, explore, wq }
 
     enum Sheet: String, Identifiable { case settings, modelSettings, plugins, store, schedules, signIn, cordis, share, watch, capabilities, connectors, phoneControl, remote, fishPocket, deepSeekAccount, miniApps, imageGen, shortcuts, callDial, dataExport, todo; var id: String { rawValue } }
 
@@ -1094,6 +1094,12 @@ struct MainView: View {
             } label: {
                 tabLabel(Text("探索"), "square.grid.2x2")
             }
+            // WQ-Coucou core: its own chat, providers, MCP servers, PoC and audit.
+            Tab(value: HomeTab.wq) {
+                WQChatHomeView().tabBarEdgeForNotices()
+            } label: {
+                tabLabel(Text(verbatim: "WQ"), "sparkles")
+            }
         }
         .tabViewStyle(.sidebarAdaptable)
         .background(TabBarAppearanceFollower())
@@ -1131,6 +1137,10 @@ struct MainView: View {
                 .tabBarEdgeForNotices()
                 .tabItem { tabLabel(Text("探索"), "square.grid.2x2") }
                 .tag(HomeTab.explore)
+            WQChatHomeView()
+                .tabBarEdgeForNotices()
+                .tabItem { tabLabel(Text(verbatim: "WQ"), "sparkles") }
+                .tag(HomeTab.wq)
         }
     }
 

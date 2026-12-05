@@ -99,6 +99,11 @@ targetTemplates:
       - path: DshIOS/KuroWorkshopRenderer
         type: folder
         buildPhase: resources
+      # WQ core resources (IBM Plex and the local CVE seed).
+      - path: WQResources/Fonts
+        buildPhase: resources
+      - path: WQResources/cve-seed.json
+        buildPhase: resources
       # 我的应用's examples, each a folder as the agent would write one (MiniAppExamples.swift).
       - path: DshIOS/MiniApps/MiniAppExamples
         type: folder
@@ -184,6 +189,11 @@ targetTemplates:
       - sdk: WeatherKit.framework
       - sdk: libz.tbd
       - sdk: libiconv.tbd
+      # WQ core: SQLite queries, JavaScript skills, speech and background answers.
+      - sdk: libsqlite3.tbd
+      - sdk: JavaScriptCore.framework
+      - sdk: Speech.framework
+      - sdk: BackgroundTasks.framework
       - package: SwiftTerm
       - package: SwiftMath
       - target: DshLiveActivity${edition}
@@ -276,8 +286,17 @@ targetTemplates:
         # BackgroundKeeper: silent audio when 后台保活 →「静音音频」 is on (the default; with「仅在有未完成任务或计划时」,
         # also the default, only while the 活动 tab lists work),
         # and continued-processing tasks while sessions run when「任务续跑」 is on (iOS 26, off by default).
-        UIBackgroundModes: [audio]
-        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).task.*"]
+        UIBackgroundModes: [audio, processing]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).task.*", "$(PRODUCT_BUNDLE_IDENTIFIER).chat.response"]
+        # WQ's local MCP servers (the user adds them; nothing is bundled).
+        NSLocalNetworkUsageDescription: 连接你添加的本地 MCP 服务器，让 WQ 使用其工具。
+        UIAppFonts:
+          - IBMPlexMono-Regular.ttf
+          - IBMPlexMono-Medium.ttf
+          - IBMPlexMono-SemiBold.ttf
+          - IBMPlexSans-Regular.ttf
+          - IBMPlexSans-Medium.ttf
+          - IBMPlexSans-SemiBold.ttf
         # Agent status on the lock screen and in the Dynamic Island (LiveActivityController).
         NSSupportsLiveActivities: true
         # What 设置 → 导出 Bot writes (DataExport, docs/export-format.md): JSON with its own
@@ -486,6 +505,21 @@ targets:
     templates: [Watch]
     settings:
       groups: [GlobalEdition]
+  # WQ core unit tests. Hosted by the mainland app; the WQTests scheme builds it.
+  WQTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WQTests
+    dependencies:
+      - target: DshIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wsw.dsh-ios.WQTests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/DshIOS.app/DshIOS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
   # The engine's filesystem view (native/root): libc's path functions, and libSystem re-exported.
   DshRoot:
     type: framework
@@ -537,3 +571,13 @@ schemes:
     run:
       config: Debug
       storeKitConfiguration: StoreKit/FishPocket.storekit
+  # WQ core tests; the release workflow runs this before archiving.
+  WQTests:
+    build:
+      targets:
+        DshIOS: all
+        WQTests: all
+    test:
+      config: Debug
+      targets:
+        - WQTests

@@ -15,6 +15,9 @@ struct DshIOSApp: App {
         // The phrases that name a Bot or a Mini App, from the lists the app last wrote.
         DshShortcuts.updateAppShortcutParameters()
         WatchLink.shared.activate()
+        // WQ core: resolve the container bridge and register its background answer task.
+        WQEscape.shared.prepare()
+        WQChatTaskRunner.shared.register()
         // 我的应用: the compiler is ready before the first app opens.
         MiniAppCompiler.shared.warmUp()
     }
