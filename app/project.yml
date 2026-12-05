@@ -192,7 +192,6 @@ targetTemplates:
       # WQ core: SQLite queries, JavaScript skills, speech and background answers.
       - sdk: libsqlite3.tbd
       - sdk: JavaScriptCore.framework
-      - sdk: Speech.framework
       - sdk: BackgroundTasks.framework
       - package: SwiftTerm
       - package: SwiftMath
