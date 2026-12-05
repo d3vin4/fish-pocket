@@ -143,7 +143,7 @@ struct ComposerView: View {
 
     var body: some View {
         let trigger = activeTrigger
-        VStack(alignment: .leading, spacing: 8) {
+        let root = VStack(alignment: .leading, spacing: 8) {
             if let trigger {
                 CandidatePanel(model: model, context: context, hit: trigger, pick: { pick($0, over: trigger) }, showAll: { refocus = true; browsing = trigger },
                                onReturn: { panelReturn = $0 })
@@ -161,148 +161,159 @@ struct ComposerView: View {
                 .composerSurface()
                 .deskPetObstacle()
         }
-        .task(id: pendingDraft) {
-            guard let pendingDraft else { return }
-            // The same draft again (a Mini App's 让 Agent 修改 chosen twice before sending) is not added twice.
-            if pendingDraft.utf16.count > ComposerModel.longTextLimit {
-                composer.addLongText(pendingDraft)
-            } else if composer.text.isEmpty {
-                composer.text = pendingDraft
-            } else if !composer.text.contains(pendingDraft) {
-                composer.text += "\n" + pendingDraft
-            }
-            voice.mode = false
-            consumeDraft()
-        }
-        .task(id: pendingFiles) {
-            guard let pendingFiles else { return }
-            consumeFiles()
-            // Each is copied on (images read, the rest staged for upload): the shared copies go.
-            composer.addFiles(pendingFiles.urls)
-            try? FileManager.default.removeItem(at: pendingFiles.folder)
-        }
-        .task(id: pendingPrompt) {
-            guard let pendingPrompt else { return }
-            consumePrompt()
-            voice.mode = false
-            composer.send(prompt: pendingPrompt)
-        }
-        .task(id: focusOnAppear) {
-            guard focusOnAppear else { return }
-            // After the push and the launch: a field taking focus mid-transition loses it again.
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            focused = true
-            consumeFocus()
-        }
-        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: max(1, composer.remainingImageSlots), matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
-        .onChange(of: photos) { _, items in
-            Task { await loadPhotos(items) }
-        }
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in
-                if let refusal = composer.addImage(image) { app.showToast(refusal) }
-            }
-            .ignoresSafeArea()
-        }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            if !folders.isEmpty { app.showToast(String(localized: "只有桌面端支持添加文件夹，请添加单个文件")) }
-            composer.addFiles(urls.filter { !folders.contains($0) })
-        }
-        .sheet(isPresented: $showModels) { ModelSearchSheet(model: model, context: context) }
-        .sheet(isPresented: $voiceSetup) {
-            NavigationStack {
-                VoiceInputSettingsPage { voiceSetup = false }
-                .closeButton { voiceSetup = false }
-            }
-        }
-        .alert("麦克风权限已关闭", isPresented: $microphoneOff) {
-            Button("取消", role: .cancel) {}
-            Button("去设置") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-        } message: {
-            Text("按住说话需要用麦克风，请在系统设置里打开。")
-        }
-        .alert("麦克风权限已关闭", isPresented: $callMicrophoneOff) {
-            Button("取消", role: .cancel) {}
-            Button("去设置") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-        } message: {
-            Text("语音通话需要用麦克风，请在系统设置里打开。")
-        }
-        .sheet(isPresented: $callSetup) {
-            NavigationStack {
-                VoiceCallSettingsPage {
-                    callSetup = false
-                    Task {
-                        // After the sheet has gone: the call's screen comes up over the conversation.
-                        try? await Task.sleep(for: .milliseconds(450))
-                        startCall()
-                    }
+
+        // Each group is its own expression: the whole chain is more than Xcode 26 type-checks.
+        let drafts = root
+            .task(id: pendingDraft) {
+                guard let pendingDraft else { return }
+                // The same draft again (a Mini App's 让 Agent 修改 chosen twice before sending) is not added twice.
+                if pendingDraft.utf16.count > ComposerModel.longTextLimit {
+                    composer.addLongText(pendingDraft)
+                } else if composer.text.isEmpty {
+                    composer.text = pendingDraft
+                } else if !composer.text.contains(pendingDraft) {
+                    composer.text += "\n" + pendingDraft
                 }
-                .closeButton { callSetup = false }
+                voice.mode = false
+                consumeDraft()
             }
-        }
-        .sheet(isPresented: trayShown(sizeClass != .regular), onDismiss: sheetClosed) { tray() }
-        .sheet(isPresented: $showEditor, onDismiss: sheetClosed) {
-            DraftEditor(composer: composer) {
-                afterSheet = { send(.preferred) }
-                showEditor = false
+            .task(id: pendingFiles) {
+                guard let pendingFiles else { return }
+                consumeFiles()
+                // Each is copied on (images read, the rest staged for upload): the shared copies go.
+                composer.addFiles(pendingFiles.urls)
+                try? FileManager.default.removeItem(at: pendingFiles.folder)
             }
-        }
-        .sheet(item: $browsing, onDismiss: sheetClosed) { hit in
-            CandidateSheet(model: model, context: context, hit: hit) { candidate in
-                afterSheet = { pick(candidate, over: hit) }
-                browsing = nil
+            .task(id: pendingPrompt) {
+                guard let pendingPrompt else { return }
+                consumePrompt()
+                voice.mode = false
+                composer.send(prompt: pendingPrompt)
             }
-        }
-        .confirmationDialog("访问模式", isPresented: $showPermissions, titleVisibility: .visible) {
-            ForEach(context.permissionOptions, id: \.value) { option in
-                Button(Self.permissionTitle(option)) { choosePermission(option.value) }
+            .task(id: focusOnAppear) {
+                guard focusOnAppear else { return }
+                // After the push and the launch: a field taking focus mid-transition loses it again.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                focused = true
+                consumeFocus()
             }
-        }
-        .permissionConfirmation($confirmingPermission, confirm: applyPermission)
-        // A popover has no `onDismiss`. A picker presented before its dismissal ends never shows.
-        .onChange(of: showTray) { _, open in
-            if open { warmCommands() }
-            guard !open, sizeClass == .regular else { return }
-            Task {
-                try? await Task.sleep(for: .milliseconds(450))
-                sheetClosed()
+
+        let pickers = drafts
+            .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: max(1, composer.remainingImageSlots), matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+            .onChange(of: photos) { _, items in
+                Task { await loadPhotos(items) }
             }
-        }
-        .onChange(of: showTray || showEditor || browsing != nil) { _, open in
-            if open { sheetUp.wrappedValue = true }
-        }
-        .onChange(of: composer.focusRequest) { focused = true }
-        .onChange(of: focused) { _, now in
-            // Anything that brings the keyboard back (a prompt placed, a tray choice) shows the text.
-            if now { voice.mode = false }
-            if now { warmCommands() }
-            focusChanged(now)
-        }
-        // A call or the app leaving the foreground ends the hold without a touch-up: throw it away.
-        .onChange(of: scenePhase) { _, phase in if phase != .active { voice.cancel() } }
-        .onDisappear { voice.cancel() }
-        // A picker closing gives the keyboard back when it was up before: typed into
-        // (`/model`, `/file`) or reached from the tray while it was up.
-        .onChange(of: pickerUp) { _, open in
-            if open {
-                refocus = refocus || focused
-            } else {
-                if refocus { focused = true }
-                refocus = false
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { image in
+                    if let refusal = composer.addImage(image) { app.showToast(refusal) }
+                }
+                .ignoresSafeArea()
             }
-        }
-        // C-99 / C-110 / C-141: catalogs and the preference follow their engine events.
-        // Once read, the `/` catalog follows its events; before that it waits to be wanted.
-        .onChange(of: app.commandsRevision) { if context.commandsLoaded { Task { await context.loadCommands(model, app: app) } } }
-        .onChange(of: app.revision("permission-presets/catalog-changed")) { Task { await context.loadPermissions(app: app) } }
-        .onChange(of: app.settingsRevision) { Task { await context.loadSettings(app: app) } }
+            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                let folders = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                if !folders.isEmpty { app.showToast(String(localized: "只有桌面端支持添加文件夹，请添加单个文件")) }
+                composer.addFiles(urls.filter { !folders.contains($0) })
+            }
+
+        let sheets = pickers
+            .sheet(isPresented: $showModels) { ModelSearchSheet(model: model, context: context) }
+            .sheet(isPresented: $voiceSetup) {
+                NavigationStack {
+                    VoiceInputSettingsPage { voiceSetup = false }
+                    .closeButton { voiceSetup = false }
+                }
+            }
+            .alert("麦克风权限已关闭", isPresented: $microphoneOff) {
+                Button("取消", role: .cancel) {}
+                Button("去设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } message: {
+                Text("按住说话需要用麦克风，请在系统设置里打开。")
+            }
+            .alert("麦克风权限已关闭", isPresented: $callMicrophoneOff) {
+                Button("取消", role: .cancel) {}
+                Button("去设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } message: {
+                Text("语音通话需要用麦克风，请在系统设置里打开。")
+            }
+            .sheet(isPresented: $callSetup) {
+                NavigationStack {
+                    VoiceCallSettingsPage {
+                        callSetup = false
+                        Task {
+                            // After the sheet has gone: the call's screen comes up over the conversation.
+                            try? await Task.sleep(for: .milliseconds(450))
+                            startCall()
+                        }
+                    }
+                    .closeButton { callSetup = false }
+                }
+            }
+            .sheet(isPresented: trayShown(sizeClass != .regular), onDismiss: sheetClosed) { tray() }
+            .sheet(isPresented: $showEditor, onDismiss: sheetClosed) {
+                DraftEditor(composer: composer) {
+                    afterSheet = { send(.preferred) }
+                    showEditor = false
+                }
+            }
+            .sheet(item: $browsing, onDismiss: sheetClosed) { hit in
+                CandidateSheet(model: model, context: context, hit: hit) { candidate in
+                    afterSheet = { pick(candidate, over: hit) }
+                    browsing = nil
+                }
+            }
+            .confirmationDialog("访问模式", isPresented: $showPermissions, titleVisibility: .visible) {
+                ForEach(context.permissionOptions, id: \.value) { option in
+                    Button(Self.permissionTitle(option)) { choosePermission(option.value) }
+                }
+            }
+            .permissionConfirmation($confirmingPermission, confirm: applyPermission)
+
+        let changes = sheets
+            // A popover has no `onDismiss`. A picker presented before its dismissal ends never shows.
+            .onChange(of: showTray) { _, open in
+                if open { warmCommands() }
+                guard !open, sizeClass == .regular else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    sheetClosed()
+                }
+            }
+            .onChange(of: showTray || showEditor || browsing != nil) { _, open in
+                if open { sheetUp.wrappedValue = true }
+            }
+            .onChange(of: composer.focusRequest) { focused = true }
+            .onChange(of: focused) { _, now in
+                // Anything that brings the keyboard back (a prompt placed, a tray choice) shows the text.
+                if now { voice.mode = false }
+                if now { warmCommands() }
+                focusChanged(now)
+            }
+            // A call or the app leaving the foreground ends the hold without a touch-up: throw it away.
+            .onChange(of: scenePhase) { _, phase in if phase != .active { voice.cancel() } }
+            .onDisappear { voice.cancel() }
+            // A picker closing gives the keyboard back when it was up before: typed into
+            // (`/model`, `/file`) or reached from the tray while it was up.
+            .onChange(of: pickerUp) { _, open in
+                if open {
+                    refocus = refocus || focused
+                } else {
+                    if refocus { focused = true }
+                    refocus = false
+                }
+            }
+
+        return changes
+            // C-99 / C-110 / C-141: catalogs and the preference follow their engine events.
+            // Once read, the `/` catalog follows its events; before that it waits to be wanted.
+            .onChange(of: app.commandsRevision) { if context.commandsLoaded { Task { await context.loadCommands(model, app: app) } } }
+            .onChange(of: app.revision("permission-presets/catalog-changed")) { Task { await context.loadPermissions(app: app) } }
+            .onChange(of: app.settingsRevision) { Task { await context.loadSettings(app: app) } }
     }
 
     /// The `/` or `@` token being typed. It needs the keyboard: hiding it folds the panel.
