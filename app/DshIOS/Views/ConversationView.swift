@@ -183,15 +183,15 @@ struct ConversationView: View {
         let blank = isBlank(model)
         // A conversation that has started: the bar carries its title menu, not the model picker.
         let started = !blank && model.subagentAddress == nil && !(!model.loaded && app.sessions[sessionId]?.blank == true)
-        let scroll = ScrollViewReader { proxy in
-            let list = ScrollView {
+        let scrollContainer = ScrollViewReader { proxy in
+            let listContent = ScrollView {
                 TimelineRows {
                     TimelineList(model: model)
                         .modifier(LinkOpening())
                     TimelineFoot(sessionId: sessionId, roomId: roomId, showsJobs: hasTools, jobs: jobs, browserShown: browserBeside, chips: !blank && (hasTools || roomId != nil)).id(Self.bottomId)
                 }
             }
-            let tracked = list
+            let trackedList = listContent
             // Until the first read answers; a conversation known to be blank shows its own start.
             // The fade is the overlay's alone: animating the timeline's arrival would carry it past
             // the bottom anchor, and the page would open above the last message.
@@ -287,9 +287,9 @@ struct ConversationView: View {
                     }
                 }
             }
-            return tracked
+            return trackedList
         }
-        let base = scroll
+        let baseView = scrollContainer
         .background(Palette.background)
         .overlay { if blank { hero(model) } }
         // Above the composer: the transcript and the ✕ while the bar is held to talk.
@@ -342,7 +342,7 @@ struct ConversationView: View {
                     .id(sessionId)
             }
         }
-        let chrome = base
+        let chromeView = baseView
         .modifier(DeskPetTouchTracking())
         .modifier(ComposerDrop(composer: model.composer, enabled: model.subagentReadOnly(parentAvailable: parentAvailable(model)) == nil))
         // Under the toolbar: what is inside an inspector's main view does not reach the navigation bar.
@@ -422,7 +422,7 @@ struct ConversationView: View {
                 }
             }
         }
-        let environment = chrome
+        let actionsView = chromeView
         .environment(\.conversationActions, ConversationActions(actionsBox, .init(
             openChanges: { openWorkbench(.changes) },
             openBrowser: openBrowser,
@@ -440,7 +440,7 @@ struct ConversationView: View {
             }
         )))
         // Over the conversation on a phone, beside it where there is room.
-        let presented = environment
+        let presentedView = actionsView
         .sheet(isPresented: workbenchShown(!workbenchBeside)) {
             WorkbenchView(model: model, tab: $workbenchTab) { workbenchOpen = false }
                 .presentationDetents([.large])
@@ -482,7 +482,7 @@ struct ConversationView: View {
         .focusedSceneValue(\.workbenchCommands, WorkbenchCommands(workbenchCommandsBox, available: !blank && hasTools, toggle: toggleWorkbench, open: openWorkbench))
         // The sheet leaves the background live, so the composer keeps its focus and the
         // keyboard would stay over the sheet; an answer comes first.
-        let interactions = presented
+        let interactionChain = presentedView
         .onChange(of: presentedInteractionId(model)) { _, id in if id != nil { dismissKeyboard() } }
         // An approval or question arriving: the one alert-like tap (as the web's warning tone).
         .onChange(of: waitingInteraction(model)?.id) { old, new in
@@ -494,7 +494,7 @@ struct ConversationView: View {
         .task(id: app.questionRequests[sessionId]?.map(\.eventId)) { model.syncQuestionWaits() }
         .sheet(item: interactionBinding(model)) { sheet(for: $0, model) }
         .sheet(isPresented: $showNewWorkspace) { NewWorkspaceView() }
-        let result = interactions
+        let finalView = interactionChain
         .sheet(isPresented: $showDeepSeekImport) { DeepSeekImportSheet(workspaceId: app.workspace(of: sessionId)?.id) }
         .sheet(item: $headerSheet) { sheet in
             Group {
@@ -537,7 +537,7 @@ struct ConversationView: View {
         .environment(\.fileLinkScope, FileLinkScope(sessionId: sessionId, root: model.workingDirectory))
         .modifier(BrowserLinkScope(sessionId: sessionId, roomId: roomId, beside: browserBeside))
         .environment(\.sessionModel, model)
-        return result
+        return finalView
     }
 
     /// The bar's buttons are taken off it for the time the app is out of sight. iPhone Duo open shows
