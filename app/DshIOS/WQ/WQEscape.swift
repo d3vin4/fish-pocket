@@ -30,6 +30,9 @@ private typealias CGetXattr       = @convention(c) (UnsafePointer<CChar>?, Unsaf
 private typealias CFsGetPath      = @convention(c) (UnsafeMutablePointer<CChar>?, Int, UnsafePointer<fsid_t>?, UInt64) -> Int
 private typealias CSecTaskCreate  = @convention(c) (CFAllocator?) -> UnsafeMutableRawPointer?
 private typealias CSecTaskCopy    = @convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer?, UnsafeMutablePointer<Unmanaged<CFError>>?) -> Unmanaged<CFTypeRef>?
+private typealias CRealOpen       = @convention(c) (UnsafePointer<CChar>?, Int32, UInt16) -> Int32
+private typealias CRealStatfs     = @convention(c) (UnsafePointer<CChar>?, UnsafeMutablePointer<statfs>?) -> Int32
+private typealias CRealSymlink    = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
 
 public enum WQAccessError: Error, LocalizedError {
     case noAppGroup
@@ -67,6 +70,9 @@ public enum WQAccessError: Error, LocalizedError {
     private var releaseFn: CRelease?
     private var xpcString: CXPCString?
     private var objectPath: CObjectPath?
+    private var realOpen: CRealOpen?
+    private var realStatfs: CRealStatfs?
+    private var realSymlink: CRealSymlink?
     private var loaded = false
 
     private var grants: [String: Int64] = [:]
@@ -102,6 +108,16 @@ public enum WQAccessError: Error, LocalizedError {
         return dlsym(mgr, name) ?? globalSymbol(name)
     }
 
+    /// Fish Pocket links DshRoot, which re-exports libc's path functions into
+    /// its own virtual filesystem. WQ must see the real container tree, so the
+    /// three path calls it needs go straight to libSystem.
+    private func realSymbol(_ name: String) -> UnsafeMutableRawPointer? {
+        guard let system = dlopen("/usr/lib/libSystem.B.dylib", RTLD_LAZY | RTLD_NOLOAD) else {
+            return globalSymbol(name)
+        }
+        return dlsym(system, name) ?? globalSymbol(name)
+    }
+
     @discardableResult
     public func prepare() -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -124,6 +140,9 @@ public enum WQAccessError: Error, LocalizedError {
         if let p = globalSymbol("sandbox_extension_consume") { consume = unsafeBitCast(p, to: CConsume.self) }
         if let p = globalSymbol("sandbox_extension_release") { releaseFn = unsafeBitCast(p, to: CRelease.self) }
         if let p = globalSymbol("xpc_string_create") { xpcString = unsafeBitCast(p, to: CXPCString.self) }
+        if let p = realSymbol("open") { realOpen = unsafeBitCast(p, to: CRealOpen.self) }
+        if let p = realSymbol("statfs") { realStatfs = unsafeBitCast(p, to: CRealStatfs.self) }
+        if let p = realSymbol("symlink") { realSymlink = unsafeBitCast(p, to: CRealSymlink.self) }
         loaded = true
         return create != nil && consume != nil && getOne != nil && copyToken != nil
     }
@@ -288,10 +307,25 @@ public enum WQAccessError: Error, LocalizedError {
     }
 
     private func opens(_ path: String) -> Bool {
-        let fd = path.withCString { open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) }
+        let fd = openReal(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         if fd < 0 { return errno != EPERM }
         close(fd)
         return true
+    }
+
+    private func openReal(_ path: String, _ flags: Int32, _ mode: UInt16 = 0) -> Int32 {
+        guard let realOpen else { return -1 }
+        return path.withCString { realOpen($0, flags, mode) }
+    }
+
+    private func statfsReal(_ path: String, _ sfs: UnsafeMutablePointer<statfs>) -> Int32 {
+        guard let realStatfs else { return -1 }
+        return path.withCString { realStatfs($0, sfs) }
+    }
+
+    private func symlinkReal(_ target: String, _ link: String) -> Int32 {
+        guard let realSymlink else { return -1 }
+        return target.withCString { t in link.withCString { l in realSymlink(t, l) } }
     }
 
     // MARK: - Caches swap (crash-recoverable)
@@ -307,7 +341,7 @@ public enum WQAccessError: Error, LocalizedError {
         let library = (caches as NSString).deletingLastPathComponent
         // Serialize with any other WQ process sharing the App Group.
         let lockPath = library + "/.wq-caches-lock"
-        swapLockFD = open(lockPath, O_RDWR | O_CREAT, 0o600)
+        swapLockFD = openReal(lockPath, O_RDWR | O_CREAT, 0o600)
         if swapLockFD >= 0 { flock(swapLockFD, LOCK_EX) }
         // Recover an interrupted swap first: never delete a preserved Caches.
         if fm.fileExists(atPath: backup) {
@@ -316,9 +350,7 @@ public enum WQAccessError: Error, LocalizedError {
         }
         if !fm.fileExists(atPath: caches) { try? fm.createDirectory(atPath: caches, withIntermediateDirectories: true) }
         do { try fm.moveItem(atPath: caches, toPath: backup) } catch { return false }
-        let linked = target.withCString { targetC in
-            caches.withCString { cachesC in symlink(targetC, cachesC) == 0 }
-        }
+        let linked = symlinkReal(target, caches) == 0
         if !linked {
             try? fm.removeItem(atPath: caches)
             try? fm.moveItem(atPath: backup, toPath: caches)
@@ -435,7 +467,7 @@ public enum WQAccessError: Error, LocalizedError {
         let needle = query.lowercased()
         let maxInode = min(maxInode, 1_000_000)
         var sfs = statfs()
-        guard statfs(dir, &sfs) == 0 else { return [] }
+        guard statfsReal(dir, &sfs) == 0 else { return [] }
         guard let fnP = globalSymbol("fsgetpath") else { return [] }
         let fn = unsafeBitCast(fnP, to: CFsGetPath.self)
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -466,7 +498,7 @@ public enum WQAccessError: Error, LocalizedError {
         let dir = canonical(prefix)
         let maxInode = min(maxInode, 1_000_000)
         var sfs = statfs()
-        guard statfs(dir, &sfs) == 0 else { return [] }
+        guard statfsReal(dir, &sfs) == 0 else { return [] }
         guard let fnP = globalSymbol("fsgetpath") else { return [] }
         let fn = unsafeBitCast(fnP, to: CFsGetPath.self)
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
