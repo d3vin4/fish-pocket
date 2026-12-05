@@ -64,7 +64,8 @@ public final class WQChatTaskRunner {
     }
 
     @available(iOS 26.0, *)
-    private func handle(_ task: BGContinuedProcessingTask) {
+    private func handle(_ task: BGTask) {
+        guard let task = task as? BGContinuedProcessingTask else { return }
         submitted = nil
         self.task = task
         task.progress.totalUnitCount = 100

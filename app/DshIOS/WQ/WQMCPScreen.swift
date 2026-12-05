@@ -27,7 +27,7 @@ struct WQMCPScreen: View {
                                 set: { client.setEnabled(config, $0) }
                             ))
                             .labelsHidden()
-                            .tint(.white)
+                            .tint(WQTheme.accent)
                             Button { editing = config } label: {
                                 Image(systemName: "pencil").foregroundStyle(.secondary)
                             }
@@ -97,7 +97,7 @@ struct WQMCPEditor: View {
         WQScreen(title: config.name, back: { dismiss() }, trailing: AnyView(
             Button("Save") { save() }
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WQTheme.accent)
         )) {
             WQSection(title: "Server") {
                 WQField(title: "Name", placeholder: "My MCP", text: $config.name)

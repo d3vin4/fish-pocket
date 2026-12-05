@@ -83,7 +83,7 @@ struct WQProviderEditor: View {
         WQScreen(title: profile.displayName, back: { dismiss() }, trailing: AnyView(
             Button("Save") { save() }
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WQTheme.accent)
         )) {
             WQSection(title: "Identity") {
                 WQMenuRow(title: "Protocol", options: WQProviderKind.allCases.map(\.rawValue), selection: Binding(
@@ -116,7 +116,7 @@ struct WQProviderEditor: View {
                             Text(model).font(.caption.monospaced())
                             Spacer()
                             if model == profile.model {
-                                Image(systemName: "checkmark").foregroundStyle(.white)
+                                Image(systemName: "checkmark").foregroundStyle(WQTheme.accent)
                             }
                             Button { removeModel(model) } label: {
                                 Image(systemName: "minus.circle").foregroundStyle(.secondary)

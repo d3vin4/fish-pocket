@@ -157,7 +157,7 @@ struct WQToggleRow: View {
             Spacer()
             Toggle("", isOn: $isOn)
                 .labelsHidden()
-                .tint(.white)
+                .tint(WQTheme.accent)
         }
     }
 }

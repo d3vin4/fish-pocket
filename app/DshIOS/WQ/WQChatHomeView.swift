@@ -668,7 +668,7 @@ struct WQModelPicker: View {
                             }
                             Spacer()
                             if row.profile.id == registry.selectedID && row.model == ai.modelName {
-                                Image(systemName: "checkmark").foregroundStyle(.white)
+                                Image(systemName: "checkmark").foregroundStyle(WQTheme.accent)
                             }
                         }
                         .buttonStyle(.plain)
