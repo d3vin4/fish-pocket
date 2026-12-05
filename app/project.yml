@@ -286,9 +286,10 @@ targetTemplates:
         # also the default, only while the 活动 tab lists work),
         # and continued-processing tasks while sessions run when「任务续跑」 is on (iOS 26, off by default).
         UIBackgroundModes: [audio, processing]
-        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).task.*", "$(PRODUCT_BUNDLE_IDENTIFIER).chat.response"]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).task.*", "$(PRODUCT_BUNDLE_IDENTIFIER).chat.response.*"]
         # WQ's local MCP servers (the user adds them; nothing is bundled).
         NSLocalNetworkUsageDescription: 连接你添加的本地 MCP 服务器，让 WQ 使用其工具。
+        NSFaceIDUsageDescription: WQ 的本地安全检查只判断设备是否设置了密码或生物识别，不会发起 Face ID 验证。
         UIAppFonts:
           - IBMPlexMono-Regular.ttf
           - IBMPlexMono-Medium.ttf
@@ -515,6 +516,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wsw.dsh-ios.WQTests
+        GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/DshIOS.app/DshIOS"
         BUNDLE_LOADER: "$(TEST_HOST)"
         CODE_SIGNING_REQUIRED: NO

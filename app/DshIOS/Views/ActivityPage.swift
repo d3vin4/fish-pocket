@@ -840,7 +840,10 @@ private struct ChipFlow: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(subviews, width: proposal.width ?? .infinity)
-        let width = rows.map { row in row.map(\.width).reduce(0, +) + spacing * CGFloat(max(row.count - 1, 0)) }.max() ?? 0
+        let width = rows.map { row -> CGFloat in
+            let rowWidth = row.map(\.width).reduce(0, +)
+            return rowWidth + spacing * CGFloat(max(row.count - 1, 0))
+        }.max() ?? 0
         let height = rows.map { $0.map(\.height).max() ?? 0 }.reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
         return CGSize(width: min(width, proposal.width ?? width), height: height)
     }

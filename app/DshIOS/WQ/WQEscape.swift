@@ -190,10 +190,6 @@ public enum WQAccessError: Error, LocalizedError {
         let candidates = entitledGroups() + [
             "group.com.wsw.dsh-ios",
             "group.com.wsw.fishpocket.global",
-            "group.fr.louisraille.Coucou",
-            "group.com.wqcoucou.ai",
-            "group.cz.kolbi.wqfiles",
-            "group.cc.forcequit.worse-query",
         ]
         var seen = Set<String>()
         for candidate in candidates where !candidate.isEmpty && !seen.contains(candidate) {

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 // WQAIProvider — profile-based provider management.
 // Each profile has its own identity, endpoint, model and key, so several

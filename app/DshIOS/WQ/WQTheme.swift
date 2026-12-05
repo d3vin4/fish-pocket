@@ -29,11 +29,11 @@ enum WQTheme {
         let name: String
         switch weight {
         case .semibold, .bold, .heavy, .black:
-            name = "IBMPlexSans-SemiBold"
+            name = "IBMPlexSans-SmBld"
         case .medium:
-            name = "IBMPlexSans-Medium"
+            name = "IBMPlexSans-Medm"
         default:
-            name = "IBMPlexSans-Regular"
+            name = "IBMPlexSans"
         }
         return .custom(name, size: size)
     }
@@ -42,11 +42,11 @@ enum WQTheme {
         let name: String
         switch weight {
         case .semibold, .bold, .heavy, .black:
-            name = "IBMPlexMono-SemiBold"
+            name = "IBMPlexMono-SmBld"
         case .medium:
-            name = "IBMPlexMono-Medium"
+            name = "IBMPlexMono-Medm"
         default:
-            name = "IBMPlexMono-Regular"
+            name = "IBMPlexMono"
         }
         return .custom(name, size: size)
     }
