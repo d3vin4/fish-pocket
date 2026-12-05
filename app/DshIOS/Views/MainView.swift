@@ -210,7 +210,7 @@ struct MainView: View {
 
     /// The width's own layout, with the way into the plugin store.
     private var layout: some View {
-        Group {
+        let root = Group {
             if #available(iOS 18.0, *) {
                 tabLayout
             } else if usesTabs {
@@ -224,253 +224,279 @@ struct MainView: View {
         // Counted outside this body. Counted here, every change to the session list or to what the
         // Bots are doing would redraw this view, and with it the list and the conversation it builds.
         .background { HomeBadgeCounter(badges: $badges) }
-        // The drawer and the Bot pages, which have no way to the store themselves.
-        .onChange(of: app.pluginStoreRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.pluginStoreRequest = nil
-            openPlugins()
-        }
-        .onChange(of: app.webRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.webRequest = nil
-            webOpen = true
-        }
-        .onChange(of: app.botTeam.openRequest?.token) { _, token in
-            guard token != nil, let request = app.botTeam.openRequest else { return }
-            app.botTeam.openRequest = nil
-            sheet = nil
-            storeOpen = false
-            botOpen = true
-            if usesTabs { tab = .bot }
-            let pages = request.route.map { route in request.push && botPath.last != route ? botPath + [route] : [route] } ?? []
-            // Before iOS 18 the stack in the split view's detail does not follow a path changed in
-            // here, while the views are being updated: the page on screen stays as it is (a chat
-            // shared to with the Bot list open never showed, and the next row tapped was pushed
-            // over it). Changed a moment later, it does.
-            if #available(iOS 18.0, *) { botPath = pages } else { Task { botPath = pages } }
-            setDrawer(false)
-        }
-        .onChange(of: app.remoteRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.remoteRequest = nil
-            setDrawer(false)
-            sheet = .remote
-        }
-        // Asked for from the sidebar, a conversation or a page inside a sheet: that sheet goes first.
-        .onChange(of: app.remoteSessionRequest) { _, request in
-            guard let request, scenePhase != .background else { return }
-            app.remoteSessionRequest = nil
-            setDrawer(false)
-            let wait = sheet != nil
-            sheet = nil
-            Task {
-                if wait { try? await Task.sleep(for: .milliseconds(450)) }
-                remoteTarget = request
+
+        // Each group is its own expression: the whole chain is more than Xcode 26 type-checks.
+        let store = root
+            // The drawer and the Bot pages, which have no way to the store themselves.
+            .onChange(of: app.pluginStoreRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.pluginStoreRequest = nil
+                openPlugins()
             }
-        }
-        .sheet(item: $remoteTarget) { RemoteNewSessionSheet(target: $0).sheetNotices() }
-        // Signed out of remote control (or the server ended it): its conversation has nothing to show.
-        .onChange(of: app.remote.signedIn) { _, signedIn in
-            if !signedIn, RemoteStore.sessionId(of: selection) != nil { selection = nil }
-        }
-        // Its computer was taken off the account: the same.
-        .onChange(of: app.remote.departed) { _, gone in
-            if let id = RemoteStore.sessionId(of: selection), gone.contains(id) { selection = nil }
-        }
-        .onChange(of: app.modelSettingsRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.modelSettingsRequest = nil
-            sheet = .modelSettings
-        }
-        .onChange(of: app.connectorsRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.connectorsRequest = nil
-            sheet = .connectors
-        }
-        .onChange(of: app.phoneControlRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.phoneControlRequest = nil
-            sheet = .phoneControl
-        }
-        .fullScreenCover(isPresented: $webOpen) { WebFallbackView() }
-        // The Live Activity and the widgets; a cold launch keeps the link until this view is up.
-        .onChange(of: link?.token, initial: true) {
-            guard let request = link else { return }
-            link = nil
-            Task { await follow(request.link) }
-        }
-        .onChange(of: workspaceId) { WidgetSnapshotWriter.shared.refresh() }
-        .onAppear { settledWidth = sizeClass }
-        .onChange(of: sizeClass) { _, size in
-            if scenePhase == .active { settle(size) }
-        }
-        // On the tab bar the Bot pages are its Bot tab. A conversation left pushed under another
-        // tab is not on screen: what finishes there meanwhile is marked unread, and the watch told.
-        .onChange(of: tab) { _, tab in
-            guard usesTabs else { return }
-            navigationMark += 1
-            botOpen = tab == .bot
-            app.currentSession = shownSession
-        }
-        .onChange(of: botOpen) { _, open in
-            if open { navigationMark += 1 }
-            if usesTabs, open { tab = .bot }
-        }
-        // Back to the list on the 会话 tab: no conversation on screen any more.
-        .onChange(of: sessionsPath) { _, path in
-            guard usesTabs, path.isEmpty, selection != nil else { return }
-            navigationMark += 1
-            selection = nil
-        }
+            .onChange(of: app.webRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.webRequest = nil
+                webOpen = true
+            }
+
+        let bots = store
+            .onChange(of: app.botTeam.openRequest?.token) { _, token in
+                guard token != nil, let request = app.botTeam.openRequest else { return }
+                app.botTeam.openRequest = nil
+                sheet = nil
+                storeOpen = false
+                botOpen = true
+                if usesTabs { tab = .bot }
+                let pages = request.route.map { route in request.push && botPath.last != route ? botPath + [route] : [route] } ?? []
+                // Before iOS 18 the stack in the split view's detail does not follow a path changed in
+                // here, while the views are being updated: the page on screen stays as it is (a chat
+                // shared to with the Bot list open never showed, and the next row tapped was pushed
+                // over it). Changed a moment later, it does.
+                if #available(iOS 18.0, *) { botPath = pages } else { Task { botPath = pages } }
+                setDrawer(false)
+            }
+            .onChange(of: app.remoteRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.remoteRequest = nil
+                setDrawer(false)
+                sheet = .remote
+            }
+
+        let remote = bots
+            // Asked for from the sidebar, a conversation or a page inside a sheet: that sheet goes first.
+            .onChange(of: app.remoteSessionRequest) { _, request in
+                guard let request, scenePhase != .background else { return }
+                app.remoteSessionRequest = nil
+                setDrawer(false)
+                let wait = sheet != nil
+                sheet = nil
+                Task {
+                    if wait { try? await Task.sleep(for: .milliseconds(450)) }
+                    remoteTarget = request
+                }
+            }
+            .sheet(item: $remoteTarget) { RemoteNewSessionSheet(target: $0).sheetNotices() }
+
+        let requests = remote
+            // Signed out of remote control (or the server ended it): its conversation has nothing to show.
+            .onChange(of: app.remote.signedIn) { _, signedIn in
+                if !signedIn, RemoteStore.sessionId(of: selection) != nil { selection = nil }
+            }
+            // Its computer was taken off the account: the same.
+            .onChange(of: app.remote.departed) { _, gone in
+                if let id = RemoteStore.sessionId(of: selection), gone.contains(id) { selection = nil }
+            }
+            .onChange(of: app.modelSettingsRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.modelSettingsRequest = nil
+                sheet = .modelSettings
+            }
+            .onChange(of: app.connectorsRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.connectorsRequest = nil
+                sheet = .connectors
+            }
+            .onChange(of: app.phoneControlRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.phoneControlRequest = nil
+                sheet = .phoneControl
+            }
+            .fullScreenCover(isPresented: $webOpen) { WebFallbackView() }
+
+        let window = requests
+            // The Live Activity and the widgets; a cold launch keeps the link until this view is up.
+            .onChange(of: link?.token, initial: true) {
+                guard let request = link else { return }
+                link = nil
+                Task { await follow(request.link) }
+            }
+            .onChange(of: workspaceId) { WidgetSnapshotWriter.shared.refresh() }
+            .onAppear { settledWidth = sizeClass }
+            .onChange(of: sizeClass) { _, size in
+                if scenePhase == .active { settle(size) }
+            }
+
+        return window
+            // On the tab bar the Bot pages are its Bot tab. A conversation left pushed under another
+            // tab is not on screen: what finishes there meanwhile is marked unread, and the watch told.
+            .onChange(of: tab) { _, tab in
+                guard usesTabs else { return }
+                navigationMark += 1
+                botOpen = tab == .bot
+                app.currentSession = shownSession
+            }
+            .onChange(of: botOpen) { _, open in
+                if open { navigationMark += 1 }
+                if usesTabs, open { tab = .bot }
+            }
+            // Back to the list on the 会话 tab: no conversation on screen any more.
+            .onChange(of: sessionsPath) { _, path in
+                guard usesTabs, path.isEmpty, selection != nil else { return }
+                navigationMark += 1
+                selection = nil
+            }
     }
 
     /// The layout with what the window follows: its launch, the page it is on, and the requests
     /// the model raises. Apart from `body`, as `layout` is: one chain of all of it is more than
     /// the compiler type-checks in the time it allows itself (Xcode 26 gives up on it).
     private var shell: some View {
-        layout
-        .inkTint()
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
-            windowWidth = $0
-            windowResized = .now
-        }
-        .focusedSceneValue(\.windowCommands, windowCommands)
-        .task(id: app.workspaces.map(\.id)) { launched() }
-        .onChange(of: place) { _, place in
-            if placeRestored, let place { UserDefaults.standard.set(place, forKey: Self.placeKey) }
-        }
-        // Which store this copy came from: only an App Store install is asked for a rating.
-        .task { await AppDistribution.refresh() }
-        // The sidebar's 活动 row; on the tab bar the page is a tab.
-        .onChange(of: app.todoRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.todoRequest = nil
-            if usesTabs { sheet = nil; tab = .todo } else { sheet = .todo }
-        }
-        // The sidebar's Mini Apps row; with the tab bar the page is a row of 探索.
-        .onChange(of: app.miniAppsRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.miniAppsRequest = nil
-            openMiniApps()
-        }
-        // The sidebar's 快捷指令 row (an iPad before iOS 18); elsewhere the page is under 探索.
-        .onChange(of: app.shortcutsRequest) { _, token in
-            guard token != nil, scenePhase != .background else { return }
-            app.shortcutsRequest = nil
-            sheet = .shortcuts
-        }
-        .task(id: canAnnounce) {
-            guard canAnnounce else { return }
-            if let actions = NodeEngine.shared.takeRecoveryReport() {
-                recovered = actions
-                return
+        let base = layout
+            .inkTint()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                windowWidth = $0
+                windowResized = .now
             }
-            if let release = WhatsNew.take() {
-                newsShown = true
-                whatsNew = release
-                return
+            .focusedSceneValue(\.windowCommands, windowCommands)
+            .task(id: app.workspaces.map(\.id)) { launched() }
+            .onChange(of: place) { _, place in
+                if placeRestored, let place { UserDefaults.standard.set(place, forKey: Self.placeKey) }
             }
-            await UpdateChecker.shared.checkIfDue()
-            guard !newsShown, let update = UpdateChecker.shared.takeAnnouncement() else { return }
-            app.showToast(String(localized: "发现新版本 \(update.version)"), action: String(localized: "更新")) { openURL(update.url) }
-        }
-        // After a pause, and only into a quiet app: otherwise the next finished turn asks instead.
-        .task(id: app.supportMoment) {
-            guard app.supportMoment > 0 else { return }
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, canAnnounce, app.toast == nil, app.currentSession == selection,
-                  !app.sessions.values.contains(where: \.running), let ask = SupportPrompt.take() else { return }
-            switch ask {
-            // The system decides whether its sheet shows, and never says.
-            case .review: requestReview()
-            case .support: supportDialog = true
+            // Which store this copy came from: only an App Store install is asked for a rating.
+            .task { await AppDistribution.refresh() }
+
+        let requests = base
+            // The sidebar's 活动 row; on the tab bar the page is a tab.
+            .onChange(of: app.todoRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.todoRequest = nil
+                if usesTabs { sheet = nil; tab = .todo } else { sheet = .todo }
             }
-        }
-        // Windows take turns: what is read is the one in front.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                // Folded or opened while away: that one counts.
-                settle(sizeClass)
+            // The sidebar's Mini Apps row; with the tab bar the page is a row of 探索.
+            .onChange(of: app.miniAppsRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.miniAppsRequest = nil
+                openMiniApps()
+            }
+            // The sidebar's 快捷指令 row (an iPad before iOS 18); elsewhere the page is under 探索.
+            .onChange(of: app.shortcutsRequest) { _, token in
+                guard token != nil, scenePhase != .background else { return }
+                app.shortcutsRequest = nil
+                sheet = .shortcuts
+            }
+
+        let announcements = requests
+            .task(id: canAnnounce) {
+                guard canAnnounce else { return }
+                if let actions = NodeEngine.shared.takeRecoveryReport() {
+                    recovered = actions
+                    return
+                }
+                if let release = WhatsNew.take() {
+                    newsShown = true
+                    whatsNew = release
+                    return
+                }
+                await UpdateChecker.shared.checkIfDue()
+                guard !newsShown, let update = UpdateChecker.shared.takeAnnouncement() else { return }
+                app.showToast(String(localized: "发现新版本 \(update.version)"), action: String(localized: "更新")) { openURL(update.url) }
+            }
+            // After a pause, and only into a quiet app: otherwise the next finished turn asks instead.
+            .task(id: app.supportMoment) {
+                guard app.supportMoment > 0 else { return }
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, canAnnounce, app.toast == nil, app.currentSession == selection,
+                      !app.sessions.values.contains(where: \.running), let ask = SupportPrompt.take() else { return }
+                switch ask {
+                // The system decides whether its sheet shows, and never says.
+                case .review: requestReview()
+                case .support: supportDialog = true
+                }
+            }
+
+        let windows = announcements
+            // Windows take turns: what is read is the one in front.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    // Folded or opened while away: that one counts.
+                    settle(sizeClass)
+                    app.currentSession = shownSession
+                    ReadAloud.shared.scope = onScreen
+                }
+                if phase == .background {
+                    widthOnLeaving = windowWidth
+                    roomsOnLeaving = rooms
+                }
+                if phase == .active { roomsOnLeaving = nil }
+            }
+            // Reading aloud belongs to the conversation on screen: moving to another one stops it.
+            .onChange(of: onScreen, initial: true) { _, session in ReadAloud.shared.scope = session }
+            .onChange(of: shownBotChat, initial: true) { _, chat in app.botTeam.visibleChat = chat }
+            .onChange(of: selection) { _, id in
+                navigationMark += 1
                 app.currentSession = shownSession
-                ReadAloud.shared.scope = onScreen
+                if id != nil { launchConversationOwed = false }
+                if usesTabs {
+                    showInTabs(id)
+                    return
+                }
+                if launchedUnderBot { launchedUnderBot = false } else { botOpen = false }
+                if let id {
+                    remember(workspaceOf: id)
+                } else {
+                    newConversation(in: workspace)
+                }
             }
-            if phase == .background {
-                widthOnLeaving = windowWidth
-                roomsOnLeaving = rooms
+
+        let sessions = windows
+            // An archived current session leaves the main view (here, the drawer, a follow push).
+            .onChange(of: app.archived) { _, archived in
+                if let selection, archived.contains(selection) { self.selection = nil }
             }
-            if phase == .active { roomsOnLeaving = nil }
-        }
-        // Reading aloud belongs to the conversation on screen: moving to another one stops it.
-        .onChange(of: onScreen, initial: true) { _, session in ReadAloud.shared.scope = session }
-        .onChange(of: shownBotChat, initial: true) { _, chat in app.botTeam.visibleChat = chat }
-        .onChange(of: selection) { _, id in
-            navigationMark += 1
-            app.currentSession = shownSession
-            if id != nil { launchConversationOwed = false }
-            if usesTabs {
-                showInTabs(id)
-                return
+            // A blank conversation lost to an engine restart: its successor takes its place, the page
+            // staying where it is (no sheet closed, no tab changed).
+            .onReceive(NotificationCenter.default.publisher(for: .blankConversationReplaced)) { note in
+                guard let lost = note.userInfo?["lost"] as? String, let made = note.userInfo?["made"] as? String else { return }
+                if selection == lost { selection = made }
+                if pushedSession == lost { pushedSession = made }
             }
-            if launchedUnderBot { launchedUnderBot = false } else { botOpen = false }
-            if let id {
-                remember(workspaceOf: id)
-            } else {
-                newConversation(in: workspace)
+
+        let opens = sessions
+            // `app.open(session:)`: toasts, the subagent catalog, schedules…
+            .onChange(of: app.openRequest?.token) { _, token in
+                guard token != nil, scenePhase != .background, let id = app.openRequest?.id else { return }
+                app.openRequest = nil
+                // Asked for over a sheet (a toast there): the sheet goes, or the session opens unseen behind it.
+                sheet = nil
+                botOpen = false
+                selection = id
+                if usesTabs { showInTabs(id) }
+                setDrawer(false)
             }
-        }
-        // An archived current session leaves the main view (here, the drawer, a follow push).
-        .onChange(of: app.archived) { _, archived in
-            if let selection, archived.contains(selection) { self.selection = nil }
-        }
-        // A blank conversation lost to an engine restart: its successor takes its place, the page
-        // staying where it is (no sheet closed, no tab changed).
-        .onReceive(NotificationCenter.default.publisher(for: .blankConversationReplaced)) { note in
-            guard let lost = note.userInfo?["lost"] as? String, let made = note.userInfo?["made"] as? String else { return }
-            if selection == lost { selection = made }
-            if pushedSession == lost { pushedSession = made }
-        }
-        // `app.open(session:)`: toasts, the subagent catalog, schedules…
-        .onChange(of: app.openRequest?.token) { _, token in
-            guard token != nil, scenePhase != .background, let id = app.openRequest?.id else { return }
-            app.openRequest = nil
-            // Asked for over a sheet (a toast there): the sheet goes, or the session opens unseen behind it.
-            sheet = nil
-            botOpen = false
-            selection = id
-            if usesTabs { showInTabs(id) }
-            setDrawer(false)
-        }
-        .onChange(of: app.newSessionRequest?.token) { _, token in
-            guard token != nil, scenePhase != .background, let request = app.newSessionRequest else { return }
-            app.newSessionRequest = nil
-            sheet = nil
-            storeOpen = false
-            // The conversation shows in place of the Bot pages too. The engine may hand back the
-            // blank conversation already selected, and then no change of selection closes them.
-            botOpen = false
-            launchedUnderBot = false
-            setDrawer(false)
-            let mark = beginNavigation()
-            Task {
-                // The button turns into a spinner from the tap, the wait for the engine included.
-                app.sessionStarts += 1
-                defer { app.sessionStarts -= 1 }
-                // As a link does: a request made as the app comes up (one typed in the Mini Apps bar)
-                // waits for the workspaces, not dropped.
-                guard await engineReady() else { return }
-                let target = request.workspaceId.flatMap { id in app.workspaces.first { $0.id == id } } ?? workspace
-                guard let target else { return }
-                workspaceId = target.id
-                await startConversation(in: target, mark: mark, agentPreset: request.agentPreset, draft: request.draft, prompt: request.prompt)
+            .onChange(of: app.newSessionRequest?.token) { _, token in
+                guard token != nil, scenePhase != .background, let request = app.newSessionRequest else { return }
+                app.newSessionRequest = nil
+                sheet = nil
+                storeOpen = false
+                // The conversation shows in place of the Bot pages too. The engine may hand back the
+                // blank conversation already selected, and then no change of selection closes them.
+                botOpen = false
+                launchedUnderBot = false
+                setDrawer(false)
+                let mark = beginNavigation()
+                Task {
+                    // The button turns into a spinner from the tap, the wait for the engine included.
+                    app.sessionStarts += 1
+                    defer { app.sessionStarts -= 1 }
+                    // As a link does: a request made as the app comes up (one typed in the Mini Apps bar)
+                    // waits for the workspaces, not dropped.
+                    guard await engineReady() else { return }
+                    let target = request.workspaceId.flatMap { id in app.workspaces.first { $0.id == id } } ?? workspace
+                    guard let target else { return }
+                    workspaceId = target.id
+                    await startConversation(in: target, mark: mark, agentPreset: request.agentPreset, draft: request.draft, prompt: request.prompt)
+                }
             }
-        }
-        .onChange(of: app.credentialRequest?.token) { _, token in
-            guard token != nil, scenePhase != .background, let step = app.credentialRequest?.step else { return }
-            app.credentialRequest = nil
-            Task { await openCredentials(step) }
-        }
+            .onChange(of: app.credentialRequest?.token) { _, token in
+                guard token != nil, scenePhase != .background, let step = app.credentialRequest?.step else { return }
+                app.credentialRequest = nil
+                Task { await openCredentials(step) }
+            }
+
         #if DEBUG
-        .task { openForChecks() }
+        return opens.task { openForChecks() }
+        #else
+        return opens
         #endif
     }
 
